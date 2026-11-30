@@ -2,6 +2,7 @@
 #include <fstream>
 #include <string>
 #include <iomanip>
+#include <cstdlib>//for exit
 using namespace std;
 
 struct movie{
@@ -12,10 +13,14 @@ struct movie{
     double rating;
     double price;
     bool available;
+    long rentDay=0;
 
 };
 const int MAX_MOVIES=100;
 movie movies[MAX_MOVIES];
+const int ALLOWED_DAYS=3;
+const double LATE_FEE =10;
+const double STUDENT_LATE_FEE =0.20;
 int moviecount=0;
 
 void printMenu(){
@@ -26,11 +31,37 @@ void printMenu(){
     cout<<"4.Update movie\n";
     cout<<"5.Delete movie\n";
     cout<<"6.sort movies\n";
-    cout<<"7.exit\n";
+    cout<<"7.rent movie\n";
+    cout<<"8.return movie\n";
+    cout<<"9.Exit\n";
     cout<<"Enter your choice: ";
 
 }
 
+int readInt(){
+    int value;
+    while (!(cin>>value)){
+        if(cin.eof()) exit(0);
+        cin.clear();
+        cin.ignore(1000,'\n');
+        cout<<"Enter a number: ";
+
+    }
+    cin.ignore(1000,'\n');
+    return value;
+
+}
+long readDay(){
+    tm date = {};
+    cout<<"Day: ";
+    date.tm_mday = readInt();
+    cout<<"Month: ";
+    date.tm_mon = readInt() - 1;
+    cout<<"Year: ";
+    date.tm_year = readInt() - 1900;
+    date.tm_hour = 12;
+    return mktime(&date) / 86400;
+}
 
 
      bool insertMovie() {
@@ -41,18 +72,17 @@ void printMenu(){
         }
         movie m;
         cout<<"Enter movie ID: ";
-        cin>>m.id;
-        cin.ignore(1000, '\n');
+        m.id = readInt();
         cout<<"Enter movie title: ";
         getline(cin, m.title);
         cout<<"Enter movie genre:  ";
         getline(cin, m.genre);
         cout<<"Enter year of the movie: ";
-        cin>>m.year;
+        m.year = readInt();
         cout<<"Enter movie rating: ";
-        cin>>m.rating;
+        m.rating = readInt();
         cout<<"Enter movie price: ";
-        cin>>m.price;
+        m.price = readInt();
         m.available =true;
         movies[moviecount]=m;
         moviecount++;
@@ -158,17 +188,21 @@ void printMenu(){
         }         
         }
       }
+
+
       void deleteMovie(){
         int index = searchMovie();
         if (index == -1){
             return;
         }
-        for (int j =index; j< moviecount -1;movies[j];j++){
+       for (int j = index; j < moviecount - 1; j++) {
             movies[j]=movies[j+1];
         }
         moviecount--;
         cout<<"Movie deleted! \n";
       }
+
+
       void sortMovie(){
         if (moviecount == 0){
             cout<<"No movies to sort. \n";
@@ -204,10 +238,95 @@ void printMenu(){
         displayMovies();
       }
 
+void takePayment(double price){
+    int student;
+    do{
+        cout<<"Student? 1.Yes 0.No: ";
+        student = readInt();
+    } while (student != 0 && student != 1);
+
+    if (student == 1){
+        price = price - price * STUDENT_LATE_FEE;
+    }
+
+    int method;
+    do{
+        cout<<"Pay by 1.Cash 2.Card 3.Mobile money: ";
+        method = readInt();
+    } while (method < 1 || method > 3);
+
+    string names[] = {"Cash", "Card", "Mobile money"};
+    cout<<"Total: "<<fixed<<setprecision(2)<<price
+        <<" ("<<names[method - 1]<<")\n";
+}
+
+void rentMovie(){
+    int index = searchMovie();
+    if (index== -1) return;
+    if (!movies[index].available){
+        cout<<"Movie is already rented!\n";
+        return;
+    }
+     cout<<"rent date\n";
+     movies[index].rentDay =readDay();
+    movies[index].available =false;
+   takePayment(movies[index].price);
+   cout<<"rented!\n";
+}
+
+
+void returnMovie(){
+    int index = searchMovie();
+    if (index == -1) return;
+    if (movies[index].available){
+        cout<<"Movie is not rented!\n";
+        return;
+    }
+    cout<<"Return date\n";
+long days = readDay() - movies[index].rentDay;
+if (days < 0){
+    cout<<"Return date is before rent date.\n";
+    return;
+}
+if (days > ALLOWED_DAYS){
+    cout<<"Late fee: "<<(days - ALLOWED_DAYS) * LATE_FEE<<"\n";
+}
+movies[index].available = true;
+takePayment(movies[index].price);
+cout<<"Returned!\n";
+}
+
+
+void saveMovie(){
+    ofstream out("movies.txt");
+    if(!out){
+        cout<<"could not save!\n";
+        return;
+
+    }
+    for (int i=0;i<moviecount;i++){
+        movie m =movies[i];
+        out<<m.id<<"\n"<<m.title<<"\n"<<m.genre<<"\n"
+        <<m.year<<"\n"<<m.rating<<"\n"<<m.price<<"\n"<<m.available<<"\n";
+    }
+}
+void loadMovie(){
+    ifstream in("movies.txt");
+    movie m;
+    while(moviecount < MAX_MOVIES && in>>m.id){
+        in.ignore(1000,'\n');
+        getline(in, m.title);
+        getline(in, m.genre);
+        if (!(in>>m.year>>m.rating>>m.price>>m.available)) break;
+        movies[moviecount]=m;
+        moviecount++;
+    }
+}
 
 
 
     int main(){
+        loadMovie();
      int choice;
     do{
         printMenu();
@@ -232,13 +351,18 @@ void printMenu(){
             break;
             case 6:sortMovie();
             break;
-            case 7:cout<<"exit chosen\n";
+            case 7:rentMovie();
+            break;
+            case 8:returnMovie();
+            break;
+            case 9: cout<<"exiting...\n";
             break;
             default:cout<<"Invalid choice, try again\n";
             break;
 
         }
-     } while (choice != 7);
+     } while (choice != 9);
+     saveMovie();
      return 0;
     }
 
